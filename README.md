@@ -6,7 +6,9 @@
 
 Find nearby internet providers, compare the real cost of their plans, and choose the best fit — without sales calls, sponsored rankings, or a required account.
 
-[![CI](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml/badge.svg)](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml)
+[![CI](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml?query=branch%3Amain)
+[![GitHub Pages](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/pages.yml/badge.svg?branch=main)](https://chrispivonka.github.io/internet-deal-finder/)
+[![Vercel demo](https://img.shields.io/badge/Vercel-Live%20demo-000?logo=vercel)](https://internet-deal-finder.vercel.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Node.js](https://img.shields.io/badge/Node.js-26.x-339933)
 ![Status](https://img.shields.io/badge/status-prototype-orange)
@@ -22,7 +24,7 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 | Feature | What it does |
 | --- | --- |
 | Address autocomplete | Suggests US street addresses as you type, with keyboard navigation and an optional apartment/unit field. |
-| Provider discovery | Finds nearby providers from an external FCC-derived coverage API. |
+| Provider discovery | Finds nearby providers from an FCC-derived coverage API. If the street address cannot be located, the app can show a labeled ZIP-code estimate. |
 | True cost comparison | Includes known introductory prices, regular rates, equipment, setup fees and guaranteed credits. |
 | Personalized ranking | Compares 12-, 24- or 36-month costs against household speed targets. |
 | Light and dark themes | Follows system preferences by default and remembers manual selections locally. |
@@ -73,15 +75,15 @@ vercel.json         Vercel deployment configuration
 
 ## Development and CI
 
-Run `npm test` to execute the offline tests. CI runs on pushes and pull requests, testing Node 26 LTS, checking JavaScript syntax, and smoke-testing local static and API routes. Dependabot checks GitHub Actions updates weekly. CI itself does not deploy. A separate Pages workflow publishes the static preview after tests pass.
+Run `npm test` to execute the offline tests. CI runs on pushes and pull requests, testing Node 24 and 26, checking JavaScript syntax, and smoke-testing local static and API routes. Dependabot checks GitHub Actions updates weekly. CI itself does not deploy. A separate Pages workflow publishes the static preview after tests pass.
 
-The repository includes a Vercel configuration for serving the static frontend and API routes. The `engines.node` setting targets Node.js 26.x for Vercel; confirm the runtime in project settings after importing. Import the repository into Vercel for a preview; verify upstream usage terms and add rate limiting before public production traffic. Live provider and geocoder calls are not verified by the offline tests.
+The [live Vercel demo](https://internet-deal-finder.vercel.app/) serves the frontend, address suggestions, and coverage lookup. The Vercel Git integration deploys the `main` branch on Node.js 26. The offline test suite mocks upstream services.
 
 ## GitHub Pages preview
 
 GitHub Pages serves static files only. The preview supports themes, fictional examples and manual quote comparisons without collecting addresses. The address autocomplete and provider coverage functions require a separate server or serverless host; they are hidden in the static build.
 
-To enable the preview, open [Settings → Pages](https://github.com/chrispivonka/internet-deal-finder/settings/pages), choose **GitHub Actions** as the source, then run the **Pages preview** workflow. The expected default URL is https://chrispivonka.github.io/internet-deal-finder/ (not live until deployment succeeds). Build locally with `npm run build:pages`.
+Open the [live GitHub Pages preview](https://chrispivonka.github.io/internet-deal-finder/) or build it locally with `npm run build:pages`.
 
 ## Privacy and data sources
 
