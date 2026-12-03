@@ -4,7 +4,55 @@ function render(){const months=Number(document.querySelector('[name=horizon]:che
 document.querySelectorAll('[name=horizon]').forEach(e=>e.onchange=render);$('profile').onchange=render;$('privacyToggle').onclick=()=>{const open=$('privacyDetails').hidden;$('privacyDetails').hidden=!open;$('privacyToggle').setAttribute('aria-expanded',String(open));};$('promoToggle').onchange=()=>{$('promoFields').hidden=!$('promoToggle').checked};$('demo').onclick=()=>{if(mode==='manual'&&plans.length&&!confirm('Replace entered quotes with fictional examples?'))return;$('compare').hidden=false;mode='demo';plans=demo.map(x=>({...x}));$('mode').textContent='FICTIONAL EXAMPLES — not real offers or address availability. Adding a real quote clears these examples.';render();$('compare').scrollIntoView({behavior:'smooth'})};
 function openQuote(p){$('compare').hidden=false;$('quote').hidden=false;$('quote').reset();$('promoFields').hidden=true;if(p){$('quote').elements.name.value=p.name;const tech=[...$('quote').elements.technology.options].find(o=>o.value.toLowerCase()===p.technology.toLowerCase());if(tech)$('quote').elements.technology.value=tech.value;}$('quote').scrollIntoView({behavior:'smooth'});$('quote').elements.name.focus({preventScroll:true});}
 $('showQuote').onclick=()=>openQuote();$('cancelQuote').onclick=()=>{$('quote').hidden=true};$('quote').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));for(const k of ['down','up','intro','promoMonths','regular','equipment','setup','credit'])f[k]=Number(f[k]);if(!$('promoToggle').checked){f.intro=f.regular;f.promoMonths=0;}if(mode==='demo')plans=[];mode='manual';f.id=crypto.randomUUID();plans.push(f);$('mode').textContent='User-entered quotes — verify all costs and availability with each provider.';e.target.reset();e.target.hidden=true;render()};
-$('search').onsubmit=async e=>{e.preventDefault();closeSuggestions();const base=$('address').value.trim(),unit=$('unit').value.trim();const address=unit?base.replace(/,|$/, (match)=>' '+(/^(apt|unit|suite|#)/i.test(unit)?unit:'Unit '+unit)+match):base;$('coverage').hidden=false;$('compare').hidden=false;$('searchedAddress').textContent=address;$('coverage').scrollIntoView({behavior:'smooth'});$('providerList').replaceChildren();$('coverageStatus').textContent='Looking up nearby coverage…';$('searchButton').disabled=true;try{const r=await fetch('/api/coverage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({address})});const data=await r.json();if(!r.ok)throw Error(data.error||'Lookup failed');$('coverageStatus').textContent=data.providers.length?`${data.providers.length} provider / technology records in the area. Exact property availability is unverified.`:'No providers returned. This does not prove that no service is available.';for(const p of data.providers){const card=node('article',undefined,'provider');card.append(node('h3',p.name),node('p',p.technology),node('p',`Reported maximum: ${p.download??'Unknown'} down / ${p.upload??'Unknown'} up (Mbps)`,'small'));const b=node('button','Add a quote','secondary');b.onclick=()=>openQuote(p);card.append(b);$('providerList').append(card)}}catch(e){$('coverageStatus').textContent=e.message+' You can still add quotes manually or check the FCC map.';}finally{$('searchButton').disabled=false}};render();
+$('search').onsubmit = async e => {
+  e.preventDefault();
+  closeSuggestions();
+  const base = $('address').value.trim();
+  const unit = $('unit').value.trim();
+  const address = unit
+    ? base.replace(/,|$/, match => ' ' + (/^(apt|unit|suite|#)/i.test(unit) ? unit : 'Unit ' + unit) + match)
+    : base;
+  $('coverage').hidden = false;
+  $('compare').hidden = false;
+  $('searchedAddress').textContent = address;
+  $('coverage').scrollIntoView({behavior: 'smooth'});
+  $('providerList').replaceChildren();
+  $('coverageStatus').textContent = 'Looking up nearby coverage…';
+  $('searchButton').disabled = true;
+
+  try {
+    const response = await fetch('/api/coverage', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({address})
+    });
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Lookup failed');
+    const summary = data.providers.length
+      ? `${data.providers.length} provider / technology records in the area. Exact property availability is unverified.`
+      : 'No providers returned. This does not prove that no service is available.';
+    $('coverageStatus').textContent = data.coverageZip
+      ? `The coverage service could not locate this street address. Showing estimates for ZIP code ${data.coverageZip}. ${summary}`
+      : summary;
+    for (const provider of data.providers) {
+      const card = node('article', undefined, 'provider');
+      card.append(
+        node('h3', provider.name),
+        node('p', provider.technology),
+        node('p', `Reported maximum: ${provider.download ?? 'Unknown'} down / ${provider.upload ?? 'Unknown'} up (Mbps)`, 'small')
+      );
+      const button = node('button', 'Add a quote', 'secondary');
+      button.onclick = () => openQuote(provider);
+      card.append(button);
+      $('providerList').append(card);
+    }
+  } catch (error) {
+    $('coverageStatus').textContent = error.message + ' You can still add quotes manually.';
+  } finally {
+    $('searchButton').disabled = false;
+  }
+};
+render();
 
 const themeSelect=$('theme'),root=document.documentElement,systemTheme=matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(theme){root.dataset.theme=theme;themeSelect.value=theme;const dark=theme==='dark'||(theme==='system'&&systemTheme.matches);document.querySelector('meta[name="theme-color"]').content=dark?'#101715':'#faf9f6';}
