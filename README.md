@@ -10,7 +10,7 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 [![GitHub Pages](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/pages.yml/badge.svg?branch=main)](https://chrispivonka.github.io/internet-deal-finder/)
 [![Vercel demo](https://img.shields.io/badge/Vercel-Live%20demo-000?logo=vercel)](https://internet-deal-finder.vercel.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933)
+![Node.js](https://img.shields.io/badge/Node.js-26.x-339933)
 ![Status](https://img.shields.io/badge/status-prototype-orange)
 
 [Quick start](#quick-start) · [Features](#features) · [How ranking works](#how-ranking-works) · [Roadmap](#roadmap)
@@ -32,7 +32,7 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 
 ## Quick start
 
-Requires Node.js 22 or newer (the code also supports Node 20). No dependencies, database, or API keys are needed for this prototype.
+Requires Node.js 26 LTS. If you use nvm, run `nvm install && nvm use` in the repository. No dependencies, database, or API keys are needed for this prototype.
 
 ```bash
 git clone https://github.com/chrispivonka/internet-deal-finder.git
@@ -75,9 +75,9 @@ vercel.json         Vercel deployment configuration
 
 ## Development and CI
 
-Run `npm test` to execute the offline tests. CI runs on pushes and pull requests, testing Node 22 and 24, checking JavaScript syntax, and smoke-testing local static and API routes. Dependabot checks GitHub Actions updates weekly. CI itself does not deploy. A separate Pages workflow publishes the static preview after tests pass.
+Run `npm test` to execute the offline tests. CI runs on pushes and pull requests, testing Node 24 and 26, checking JavaScript syntax, and smoke-testing local static and API routes. Dependabot checks GitHub Actions updates weekly. CI itself does not deploy. A separate Pages workflow publishes the static preview after tests pass.
 
-The [live Vercel demo](https://internet-deal-finder.vercel.app/) serves the frontend, address suggestions, and coverage lookup. The Vercel Git integration builds the `main` branch for production. The offline test suite mocks upstream services.
+The [live Vercel demo](https://internet-deal-finder.vercel.app/) serves the frontend, address suggestions, and coverage lookup. The Vercel Git integration deploys the `main` branch on Node.js 26. The offline test suite mocks upstream services.
 
 ## GitHub Pages preview
 

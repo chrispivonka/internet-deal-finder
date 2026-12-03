@@ -11,8 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
+      fail-fast: false
       matrix:
-        node: [22, 24]
+        node: [24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,3 +35,15 @@ jobs:
           curl --fail --silent http://localhost:3000/style.css >/dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/suggest)" = 405
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/coverage)" = 405
+
+  passed:
+    name: CI passed
+    needs: test
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify test results
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+        run: test "$TEST_RESULT" = success
