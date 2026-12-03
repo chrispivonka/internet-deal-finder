@@ -75,7 +75,7 @@ vercel.json         Vercel deployment configuration
 
 ## Development and CI
 
-Run `npm test` to execute the offline tests. CI runs on pushes and pull requests, testing Node 24 and 26, checking JavaScript syntax, and smoke-testing local static and API routes. Dependabot checks GitHub Actions updates weekly. CI itself does not deploy. A separate Pages workflow publishes the static preview after tests pass.
+Run `npm test` to execute the offline tests. CI runs on pull requests and pushes to `main`. It tests Node 24 and 26, checks the workflows, smoke-tests the server, and verifies the release archives. GitHub requires the aggregate `CI passed` check. Dependabot groups weekly GitHub Actions updates and checks npm monthly. Run `gh actions-lock` after changing action dependencies. A separate Pages workflow builds and deploys the static preview.
 
 The [live Vercel demo](https://internet-deal-finder.vercel.app/) serves the frontend, address suggestions, and coverage lookup. The Vercel Git integration deploys the `main` branch on Node.js 26. The offline test suite mocks upstream services.
 
@@ -84,6 +84,22 @@ The [live Vercel demo](https://internet-deal-finder.vercel.app/) serves the fron
 GitHub Pages serves static files only. The preview supports themes, fictional examples and manual quote comparisons without collecting addresses. The address autocomplete and provider coverage functions require a separate server or serverless host; they are hidden in the static build.
 
 Open the [live GitHub Pages preview](https://chrispivonka.github.io/internet-deal-finder/) or build it locally with `npm run build:pages`.
+
+## Releases
+
+Bump the version with `npm version <version> --no-git-tag-version` in a PR. After it merges, update local `main` and push an annotated tag for that version:
+
+```bash
+git switch main
+git pull --ff-only
+tag="v$(node -p 'require("./package.json").version')"
+git tag -a "$tag" -m "Release $tag"
+git push origin "refs/tags/$tag"
+```
+
+The Release workflow tests the tagged commit, verifies that the tag matches the package version and comes from `main`, and publishes a GitHub Release with generated notes. Prerelease tags such as `v0.5.0-rc.1` produce prereleases. A manual run builds archives for inspection without publishing.
+
+Each release contains the runnable Node app tarball, a static Pages tarball, and `SHA256SUMS`. The npm manifest stays private. Download the Node archive and extract it to run `node package/server.mjs` with Node 26. Use `shasum -a 256 -c SHA256SUMS` to verify the downloads and `gh attestation verify <archive> -R chrispivonka/internet-deal-finder` to verify build provenance.
 
 ## Privacy and data sources
 

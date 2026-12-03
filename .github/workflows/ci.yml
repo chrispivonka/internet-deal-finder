@@ -1,49 +1,117 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Node ${{ matrix.node }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         node: [24, 26]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - name: Syntax checks
-        run: find api public test -name '*.js' -exec node --check {} \; && node --check server.mjs
-      - name: Unit tests
-        run: npm test
-      - name: Local server smoke test
+        run: |
+          find api public scripts test -type f \( -name '*.js' -o -name '*.mjs' \) -print0 |
+            xargs -0 -n 1 node --check
+          node --check server.mjs
+      - run: npm test
+      - name: Smoke-test the local server
         run: |
           node server.mjs &
           pid=$!
-          trap 'kill "$pid"' EXIT
-          curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 http://localhost:3000/ >/dev/null
-          curl --fail --silent http://localhost:3000/app.js >/dev/null
-          curl --fail --silent http://localhost:3000/style.css >/dev/null
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/suggest)" = 405
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/coverage)" = 405
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://localhost:3000/ >/dev/null
+          for asset in public/*.js public/*.css; do
+            curl --fail --silent --show-error "http://localhost:3000/${asset#public/}" >/dev/null
+          done
+          for route in suggest coverage; do
+            test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://localhost:3000/api/$route")" = 405
+          done
+
+  package:
+    name: Verify release packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build:release
+      - name: Check archive contents and checksums
+        working-directory: release
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          for entry in package/server.mjs package/api/coverage.js package/public/index.html; do
+            tar -tzf ./*.tgz | grep -Fx "$entry"
+          done
+          for entry in ./index.html ./.nojekyll; do
+            tar -tzf ./*-pages.tar.gz | grep -Fx "$entry"
+          done
+
+  workflow-lint:
+    name: Validate workflow files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        run: |
+          tool_dir=$(mktemp -d)
+          trap 'rm -rf -- "$tool_dir"' EXIT
+          archive="$tool_dir/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$archive" |
+            sha256sum --check --strict
+          tar -xzf "$archive" -C "$tool_dir" actionlint
+          "$tool_dir/actionlint" -color
 
   passed:
     name: CI passed
-    needs: test
+    needs: [test, package, workflow-lint]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Verify test results
+      - name: Require every CI job to pass
         env:
           TEST_RESULT: ${{ needs.test.result }}
-        run: test "$TEST_RESULT" = success
+          PACKAGE_RESULT: ${{ needs.package.result }}
+          LINT_RESULT: ${{ needs.workflow-lint.result }}
+        run: |
+          test "$TEST_RESULT" = success
+          test "$PACKAGE_RESULT" = success
+          test "$LINT_RESULT" = success
