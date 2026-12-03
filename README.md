@@ -8,7 +8,7 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 
 [![CI](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml/badge.svg)](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933)
+![Node.js](https://img.shields.io/badge/Node.js-26.x-339933)
 ![Status](https://img.shields.io/badge/status-prototype-orange)
 
 [Quick start](#quick-start) · [Features](#features) · [How ranking works](#how-ranking-works) · [Roadmap](#roadmap)
@@ -30,7 +30,7 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 
 ## Quick start
 
-Requires Node.js 22 or newer (the code also supports Node 20). No dependencies, database, or API keys are needed for this prototype.
+Requires Node.js 26 LTS. If you use nvm, run `nvm install && nvm use` in the repository. No dependencies, database, or API keys are needed for this prototype.
 
 ```bash
 git clone https://github.com/chrispivonka/internet-deal-finder.git
@@ -73,9 +73,9 @@ vercel.json         Vercel deployment configuration
 
 ## Development and CI
 
-Run `npm test` to execute the offline tests. CI runs on pushes and pull requests, testing Node 22 and 24, checking JavaScript syntax, and smoke-testing local static and API routes. Dependabot checks GitHub Actions updates weekly. CI itself does not deploy. A separate Pages workflow publishes the static preview after tests pass.
+Run `npm test` to execute the offline tests. CI runs on pushes and pull requests, testing Node 26 LTS, checking JavaScript syntax, and smoke-testing local static and API routes. Dependabot checks GitHub Actions updates weekly. CI itself does not deploy. A separate Pages workflow publishes the static preview after tests pass.
 
-The repository includes a Vercel configuration for serving the static frontend and API routes. Import the repository into Vercel for a preview; verify upstream usage terms and add rate limiting before public production traffic. Live provider and geocoder calls are not verified by the offline tests.
+The repository includes a Vercel configuration for serving the static frontend and API routes. The `engines.node` setting targets Node.js 26.x for Vercel; confirm the runtime in project settings after importing. Import the repository into Vercel for a preview; verify upstream usage terms and add rate limiting before public production traffic. Live provider and geocoder calls are not verified by the offline tests.
 
 ## GitHub Pages preview
 

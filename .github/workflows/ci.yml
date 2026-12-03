@@ -7,19 +7,16 @@ permissions:
   contents: read
 jobs:
   test:
-    name: Node ${{ matrix.node }}
+    name: Node 26
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    strategy:
-      matrix:
-        node: [22, 24]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: ${{ matrix.node }}
+          node-version-file: .nvmrc
       - name: Syntax checks
         run: find api public test -name '*.js' -exec node --check {} \; && node --check server.mjs
       - name: Unit tests
