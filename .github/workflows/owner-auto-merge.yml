@@ -1,0 +1,71 @@
+name: Owner auto-merge
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: ['owner-auto/*']
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: owner-auto-merge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    # Only the trusted default-branch workflow can use the merge app.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.workflow_id == 439828442 &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    environment: owner-auto-merge
+    timeout-minutes: 5
+    steps:
+      # Never check out the PR or load inputs from artifacts in this privileged workflow.
+      - name: Identify the tested owner pull request
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          OWNER_ID: '6313018'
+        run: |
+          if [[ "$HEAD_BRANCH" != owner-auto/* || ! "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            exit 0
+          fi
+          pull_requests=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base=main -f head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH")
+          number=$(jq -r --arg sha "$HEAD_SHA" --arg branch "$HEAD_BRANCH" \
+            --argjson owner "$OWNER_ID" --argjson repo "$GITHUB_REPOSITORY_ID" '
+            [.[] | select(
+              .state == "open" and .draft == false and .user.id == $owner and
+              .base.ref == "main" and .base.repo.id == $repo and
+              .head.repo.id == $repo and .head.ref == $branch and .head.sha == $sha
+            )]
+            | if length == 1 then .[0].number else empty end
+          ' <<< "$pull_requests")
+          if [[ "$number" =~ ^[0-9]+$ ]]; then
+            printf 'number=%s\n' "$number" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Get repository-scoped merge token
+        id: token
+        if: steps.candidate.outputs.number != '' && vars.OWNER_MERGE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.OWNER_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.OWNER_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
+      - name: Squash-merge the tested commit
+        if: steps.token.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          PR_NUMBER: ${{ steps.candidate.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/merge" \
+            -f merge_method=squash -f sha="$HEAD_SHA" |
+            jq -e '{merged, sha} | select(.merged)'
