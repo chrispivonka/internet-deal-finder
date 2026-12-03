@@ -1,9 +1,54 @@
 import {rank,demo,profiles} from './engine.js';
+import {comparePublishedPrices, pricesChecked} from './prices.js';
 const $=id=>document.getElementById(id);const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});let plans=[],mode='manual';
-function render(){const months=Number(document.querySelector('[name=horizon]:checked').value),profile=$('profile').value;const rows=rank(plans,months,profile);$('results').replaceChildren();if(!rows.length){$('results').append(node('div','No quotes yet. Add a provider offer to calculate its total cost.','empty'));return;}rows.forEach((p,i)=>{const card=node('article',undefined,'plan'+(!i?' best':'')),left=node('div',undefined,'plan-left'),right=node('div');if(!i)left.append(node('div',(mode==='demo'?'Example: ':'')+(p.meets?'Best value among entered quotes':'Closest fit — below speed target'),'flag'));left.append(node('h3',p.name),node('p',`${p.technology} · ${p.down} Mbps down / ${p.up} Mbps up`),node('p',p.meets?'Meets selected speed targets':`Below selected targets (${profiles[profile].down}/${profiles[profile].up} Mbps)`,'small'));const rm=node('button','Remove','remove');rm.onclick=()=>{plans=plans.filter(x=>x.id!==p.id);render()};left.append(rm);right.append(node('div',money(p.total/months)+'/mo','price'),node('div',`${money(p.total)} over ${months} months`,'small'),node('div',`Intro ${money(p.intro)} · regular ${money(p.regular)} · equipment ${money(p.equipment)}/mo`,'small'));card.append(left,right);$('results').append(card)})}
+let nearbyProviders = [];
+let priceRows = [];
+function render(){const months=Number(document.querySelector('[name=horizon]:checked').value),profile=$('profile').value;renderPublishedPrices(months);const rows=rank(plans,months,profile);$('results').replaceChildren();if(!rows.length){$('results').append(node('div','No quotes yet. Add a provider offer to calculate its total cost.','empty'));return;}rows.forEach((p,i)=>{const card=node('article',undefined,'plan'+(!i?' best':'')),left=node('div',undefined,'plan-left'),right=node('div');if(!i)left.append(node('div',(mode==='demo'?'Example: ':'')+(p.meets?'Best value among entered quotes':'Closest fit — below speed target'),'flag'));left.append(node('h3',p.name),node('p',`${p.technology} · ${p.down} Mbps down / ${p.up} Mbps up`),node('p',p.meets?'Meets selected speed targets':`Below selected targets (${profiles[profile].down}/${profiles[profile].up} Mbps)`,'small'));const rm=node('button','Remove','remove');rm.onclick=()=>{plans=plans.filter(x=>x.id!==p.id);render()};left.append(rm);right.append(node('div',money(p.total/months)+'/mo','price'),node('div',`${money(p.total)} over ${months} months`,'small'),node('div',`Intro ${money(p.intro)} · regular ${money(p.regular)} · equipment ${money(p.equipment)}/mo`,'small'));card.append(left,right);$('results').append(card)})}
 document.querySelectorAll('[name=horizon]').forEach(e=>e.onchange=render);$('profile').onchange=render;$('privacyToggle').onclick=()=>{const open=$('privacyDetails').hidden;$('privacyDetails').hidden=!open;$('privacyToggle').setAttribute('aria-expanded',String(open));};$('promoToggle').onchange=()=>{$('promoFields').hidden=!$('promoToggle').checked};$('demo').onclick=()=>{if(mode==='manual'&&plans.length&&!confirm('Replace entered quotes with fictional examples?'))return;$('compare').hidden=false;mode='demo';plans=demo.map(x=>({...x}));$('mode').textContent='FICTIONAL EXAMPLES — not real offers or address availability. Adding a real quote clears these examples.';render();$('compare').scrollIntoView({behavior:'smooth'})};
 function openQuote(p){$('compare').hidden=false;$('quote').hidden=false;$('quote').reset();$('promoFields').hidden=true;if(p){$('quote').elements.name.value=p.name;const tech=[...$('quote').elements.technology.options].find(o=>o.value.toLowerCase()===p.technology.toLowerCase());if(tech)$('quote').elements.technology.value=tech.value;}$('quote').scrollIntoView({behavior:'smooth'});$('quote').elements.name.focus({preventScroll:true});}
 $('showQuote').onclick=()=>openQuote();$('cancelQuote').onclick=()=>{$('quote').hidden=true};$('quote').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));for(const k of ['down','up','intro','promoMonths','regular','equipment','setup','credit'])f[k]=Number(f[k]);if(!$('promoToggle').checked){f.intro=f.regular;f.promoMonths=0;}if(mode==='demo')plans=[];mode='manual';f.id=crypto.randomUUID();plans.push(f);$('mode').textContent='User-entered quotes — verify all costs and availability with each provider.';e.target.reset();e.target.hidden=true;render()};
+function renderPublishedPrices(months) {
+  const section = $('publishedPrices');
+  section.hidden = !nearbyProviders.length;
+  const results = $('publishedPriceResults');
+  results.replaceChildren();
+  priceRows = comparePublishedPrices(nearbyProviders, months);
+
+  for (const price of priceRows) {
+    const card = node('article', undefined, 'plan published-plan');
+    const details = node('div', undefined, 'plan-left');
+    const pricing = node('div');
+    details.append(
+      node('h4', price.name ? price.provider + ' · ' + price.name : price.provider),
+      node('p', price.technology, 'small'),
+      node('p', price.terms ?? 'Ask the provider for an address-specific price.', 'small')
+    );
+    if (price.source) {
+      const source = node('a', 'Check with provider');
+      source.href = price.source;
+      source.target = '_blank';
+      source.rel = 'noopener noreferrer';
+      details.append(source);
+    }
+    pricing.append(node('div', 'Needs verification', 'flag'));
+    if (price.monthly != null) {
+      pricing.append(node('div', (price.starting || price.from ? 'From ' : '') + money(price.monthly) + '/mo', 'price'));
+      if (price.promoMonths) {
+        const regular = price.regular == null ? 'confirm the rate after that' : money(price.regular) + '/mo afterward';
+        pricing.append(node('div', 'First ' + price.promoMonths + ' months, ' + regular, 'small'));
+      }
+      if (price.total != null) {
+        pricing.append(node('div', (price.from ? 'From ' : '') + money(price.total) + ' over ' + months + ' months in known charges', 'small'));
+      }
+    } else {
+      pricing.append(node('div', 'No published price available here.', 'small'));
+    }
+    card.append(details, pricing);
+    results.append(card);
+  }
+}
+
+$('publishedPriceDate').textContent = 'Published prices checked ' + pricesChecked + '.';
 $('search').onsubmit = async e => {
   e.preventDefault();
   closeSuggestions();
@@ -17,6 +62,10 @@ $('search').onsubmit = async e => {
   $('searchedAddress').textContent = address;
   $('coverage').scrollIntoView({behavior: 'smooth'});
   $('providerList').replaceChildren();
+  nearbyProviders = [];
+  priceRows = [];
+  $('priceJump').hidden = true;
+  render();
   $('coverageStatus').textContent = 'Looking up nearby coverage…';
   $('searchButton').disabled = true;
 
@@ -34,13 +83,25 @@ $('search').onsubmit = async e => {
     $('coverageStatus').textContent = data.coverageZip
       ? `The coverage service could not locate this street address. Showing estimates for ZIP code ${data.coverageZip}. ${summary}`
       : summary;
-    for (const provider of data.providers) {
+    nearbyProviders = data.providers;
+    render();
+    $('priceJump').hidden = !nearbyProviders.length;
+    for (const provider of nearbyProviders) {
       const card = node('article', undefined, 'provider');
       card.append(
         node('h3', provider.name),
         node('p', provider.technology),
         node('p', `Reported maximum: ${provider.download ?? 'Unknown'} down / ${provider.upload ?? 'Unknown'} up (Mbps)`, 'small')
       );
+      const published = priceRows.filter(row => row.provider === provider.name && row.technology === provider.technology && row.monthly != null);
+      if (published.length) {
+        const lowest = Math.min(...published.map(row => row.monthly));
+        const link = node('a', 'Published from ' + money(lowest) + '/mo', 'provider-price');
+        link.href = '#publishedPrices';
+        card.append(link);
+      } else {
+        card.append(node('p', 'Price needs verification', 'small'));
+      }
       const button = node('button', 'Add a quote', 'secondary');
       button.onclick = () => openQuote(provider);
       card.append(button);

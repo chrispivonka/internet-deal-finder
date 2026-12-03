@@ -17,7 +17,7 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 
 </div>
 
-> **Early prototype:** Coverage results are geographic estimates, not verified serviceability at a specific property. Prices must currently be entered manually. Example plans are fictional.
+> **Early prototype:** Coverage results are geographic estimates. Published prices appear automatically when available and need verification with the provider. Example plans are fictional.
 
 ## Features
 
@@ -25,6 +25,7 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 | --- | --- |
 | Address autocomplete | Suggests US street addresses as you type, with keyboard navigation and an optional apartment/unit field. |
 | Provider discovery | Finds nearby providers from an FCC-derived coverage API. If the street address cannot be located, the app can show a labeled ZIP-code estimate. |
+| Published plan prices | Matches nearby providers and technologies to a dated catalog of public offers. Shows known charges over the selected period and links to the provider where available. |
 | True cost comparison | Includes known introductory prices, regular rates, equipment, setup fees and guaranteed credits. |
 | Personalized ranking | Compares 12-, 24- or 36-month costs against household speed targets. |
 | Light and dark themes | Follows system preferences by default and remembers manual selections locally. |
@@ -45,11 +46,15 @@ Open **http://localhost:3000**. Select **Explore an example comparison** to try 
 
 ## How ranking works
 
+Published-price estimates sort by known charges over the selected period. An offer with a missing price or unknown post-promotion rate stays in the comparison without a projected total. The catalog is a dated snapshot of provider publications and excludes address eligibility, taxes and charges the provider has yet to confirm.
+
+For quotes you enter:
+
 1. Select a household profile and a comparison period.
 2. Calculate total known cost: introductory charges + regular charges + equipment + one-time fees − guaranteed credits.
 3. Rank plans that meet both download and upload targets first, by total cost. If none meet both targets, prioritize speed fit and then cost.
 
-Unknown future prices are not treated as zero. Taxes, unannounced increases, unentered fees, caps, contracts and measured latency are not yet scored. Manual quotes are only as accurate as the information entered.
+The quote calculator requires the regular rate. Taxes, unannounced increases, unentered fees, caps, contracts and measured latency are outside its calculations. A manual quote is only as accurate as the information entered.
 
 ## Architecture
 
@@ -100,7 +105,7 @@ The app does not persist searched addresses or require an account. Partial addre
 - [x] Coverage discovery adapter and offline cost/ranking engine
 - [ ] Verify live API responses in a deployed environment
 - [ ] Confirm exact-property and apartment-level availability
-- [ ] Retrieve provider-specific live prices and broadband labels
+- [ ] Refresh published prices from live provider feeds and include address-specific broadband labels
 - [ ] Analyze promotional conditions, data caps, throttling and contract terms
 - [ ] Compare an existing subscription against verified alternative offers
 - [ ] Add production rate limiting, accessibility audit and browser automation
