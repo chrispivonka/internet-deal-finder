@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {suggest} from '../api/suggest.js';
+const p={countrycode:'US',housenumber:'101',street:'Main Street',city:'Denver',state:'Colorado',postcode:'80202'};
+test('suggestions filter incomplete, duplicate, and non-US records',async()=>{const response=await suggest('101 Main',async url=>{assert.equal(url.searchParams.get('countrycode'),'US');return {ok:true,json:async()=>({features:[{properties:p},{properties:p},{properties:{...p,countrycode:'CA'}},{properties:{...p,housenumber:null}}]})}});assert.deepEqual(response.suggestions,[{street:'101 Main Street',locality:'Denver, Colorado 80202',address:'101 Main Street, Denver, Colorado 80202'}]);});
+test('short queries rejected without calling provider',async()=>{await assert.rejects(suggest('123',()=>assert.fail('unexpected call')), {status:400});});
+test('upstream error surfaces instead of fictional addresses',async()=>{await assert.rejects(suggest('101 Main',async()=>({ok:false})),/unavailable/);});
