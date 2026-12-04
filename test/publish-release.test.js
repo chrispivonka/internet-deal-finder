@@ -25,6 +25,7 @@ function runRelease(t, mode, tag = 'v0.4.0') {
   const draft = {id: 91, tag_name: tag, draft: true};
   const cases = {
     new: {},
+    delayedDraft: {delayedDraftReads: 2},
     partial: {release: draft, assets: [packageAsset]},
     complete: {release: draft, assets: [packageAsset, checksumAsset]},
     conflict: {release: draft, assets: [asset('SHA256SUMS', 'different checksums')]},
@@ -50,7 +51,13 @@ const [group, action, tag] = args;
 if (group === 'api') {
   const endpoint = args.at(-1);
   if (endpoint.endsWith('/assets?per_page=100')) console.log(JSON.stringify([state.assets ?? []]));
-  else if (endpoint.endsWith('/releases?per_page=100')) console.log(JSON.stringify([state.release ? [state.release] : []]));
+  else if (endpoint.endsWith('/releases?per_page=100')) {
+    if (state.release && state.delayedDraftReads > 0) {
+      state.delayedDraftReads--;
+      fs.writeFileSync(statePath, JSON.stringify(state));
+      console.log(JSON.stringify([[]]));
+    } else console.log(JSON.stringify([state.release ? [state.release] : []]));
+  }
   else process.exit(2);
   process.exit(0);
 }
@@ -72,6 +79,7 @@ if (action === 'create') {
 } else process.exit(2);
 fs.writeFileSync(statePath, JSON.stringify(state));
 `, {mode: 0o755});
+  writeFileSync(join(root, 'sleep'), '#!/usr/bin/env bash\nexit 0\n', {mode: 0o755});
   const result = spawnSync('bash', [script, tag, 'fixture/repo', root], {encoding: 'utf8', env: {
     PATH: [root, dirname(process.execPath), process.env.PATH].join(delimiter),
     FIXTURE_STATE: statePath
@@ -120,4 +128,11 @@ test('a draft stays unpublished if an upload is missing on recheck', options, t 
   assert.notEqual(result.status, 0);
   assert.deepEqual(result.state.writes.map(([action]) => action), ['upload']);
   assert.equal(result.state.release.draft, true);
+});
+
+test('a newly created draft can take several reads to become visible', options, t => {
+  const result = runRelease(t, 'delayedDraft');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.state.writes.map(([action]) => action), ['create', 'upload', 'edit']);
+  assert.equal(result.state.release.draft, false);
 });
