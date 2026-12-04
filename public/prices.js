@@ -23,9 +23,9 @@ const catalogs = [
     technology: 'wireless',
     source: 'https://www.verizon.com/home/internet/5g/',
     plans: [
-      {name: '5G Home', monthly: 60, terms: 'Listed standalone rate before mobile and AutoPay discounts.'},
-      {name: '5G Home Plus', monthly: 70, terms: 'Listed standalone rate before mobile and AutoPay discounts.'},
-      {name: '5G Home Ultimate', monthly: 85, terms: 'Listed standalone rate before mobile and AutoPay discounts.'}
+      {name: '5G Home', monthly: 60, terms: 'Published rate includes AutoPay; confirm discounts and current terms.'},
+      {name: '5G Home Plus', monthly: 70, terms: 'Published rate includes AutoPay; confirm discounts and current terms.'},
+      {name: '5G Home Ultimate', monthly: 85, terms: 'Published rate includes AutoPay; confirm discounts and current terms.'}
     ]
   },
   {
@@ -96,7 +96,7 @@ function estimate(plan, months) {
     months * (plan.equipment ?? 0) + (plan.setup ?? 0)) * 100) / 100;
 }
 
-export function comparePublishedPrices(providers, months) {
+export function comparePublishedPrices(providers, months, liveCatalogs = []) {
   const seen = new Set();
   const rows = [];
 
@@ -108,9 +108,11 @@ export function comparePublishedPrices(providers, months) {
     if (seen.has(key)) continue;
     seen.add(key);
 
-    const plans = catalog?.plans.length ? catalog.plans : [{}];
+    const live = liveCatalogs.find(entry => entry.provider === catalog?.names[0] && entry.technology === type && entry.plans?.length);
+    const selected = live ?? catalog;
+    const plans = selected?.plans.length ? selected.plans : [{}];
     for (const plan of plans) {
-      rows.push({...plan, provider, technology, source: catalog?.source, total: estimate(plan, months)});
+      rows.push({...plan, provider, technology, source: selected?.source, checkedAt: live?.checkedAt ?? null, priceStatus: live ? 'refreshed' : 'snapshot', total: estimate(plan, months)});
     }
   }
 
