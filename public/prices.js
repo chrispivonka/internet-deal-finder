@@ -96,7 +96,14 @@ function estimate(plan, months) {
     months * ((plan.equipment ?? 0) + (plan.recurringFee ?? 0)) + (plan.setup ?? 0)) * 100) / 100;
 }
 
-export function comparePublishedPrices(providers, months, liveCatalogs = []) {
+function localDate() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+export function comparePublishedPrices(providers, months, liveCatalogs = [], asOf = localDate()) {
   const seen = new Set();
   const rows = [];
 
@@ -112,7 +119,18 @@ export function comparePublishedPrices(providers, months, liveCatalogs = []) {
     const selected = live ?? catalog;
     const plans = selected?.plans.length ? selected.plans : [{}];
     for (const plan of plans) {
-      rows.push({...plan, provider, technology, source: selected?.source, checkedAt: live?.checkedAt ?? null, priceStatus: live ? 'refreshed' : 'snapshot', total: estimate(plan, months)});
+      const expired = Boolean(plan.expiresOn && plan.expiresOn < asOf);
+      rows.push({
+        ...plan,
+        provider,
+        technology,
+        source: selected?.source,
+        checkedAt: live?.checkedAt ?? null,
+        priceStatus: live ? 'refreshed' : 'snapshot',
+        expired,
+        monthly: expired ? null : plan.monthly,
+        total: expired ? null : estimate(plan, months)
+      });
     }
   }
 
@@ -121,4 +139,69 @@ export function comparePublishedPrices(providers, months, liveCatalogs = []) {
     (a.monthly ?? Infinity) - (b.monthly ?? Infinity) ||
     a.provider.localeCompare(b.provider)
   );
+}
+
+export function createPublishedPriceCard(price, months, node, money, {speedNote, savings, formatSavings} = {}) {
+  const card = node('article', undefined, 'plan published-plan');
+  const details = node('div', undefined, 'plan-left');
+  const pricing = node('div');
+  details.append(
+    node('h4', price.name ? price.provider + ' · ' + price.name : price.provider),
+    node('p', price.technology, 'small'),
+    node('p', (!price.expired && price.terms) || 'Ask the provider for an address-specific price.', 'small')
+  );
+  if (price.source) {
+    const source = node('a', 'Check with provider');
+    source.href = price.source;
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    details.append(source);
+  }
+  pricing.append(node('div', 'Needs address verification', 'flag'));
+  if (price.monthly != null) {
+    const date = price.checkedAt ? new Date(price.checkedAt).toLocaleDateString('en-US', {timeZone:'UTC'}) : pricesChecked;
+    pricing.append(node('div', (price.priceStatus === 'refreshed' ? 'Source checked ' : 'Snapshot from ') + date, 'small'));
+  }
+  if (price.speedDisclosure) details.append(node('p', 'Provider speed range: ' + price.speedDisclosure, 'small'));
+  if(price.typicalDown && price.typicalUp) {
+    details.append(node('p', 'Typical download '+price.typicalDown.join('–')+' Mbps · upload '+price.typicalUp.join('–')+' Mbps · latency '+price.latency.join('–')+' ms','small'));
+    const speed = speedNote?.(price.typicalDown,price.typicalUp,'Typical vs. current advertised');
+    if(speed) details.append(node('p',speed+'; not a measured speed comparison.','small'));
+  }
+  if(price.labelId) details.append(node('p','Broadband label ID: '+price.labelId,'small'));
+  {
+    const disclosure = node('details');
+    disclosure.append(node('summary', 'Plan terms and limitations'));
+    for (const [name, label] of Object.entries({data:'Data allowance',contract:'Contract',congestion:'Speed and congestion',priceGuarantee:'Price guarantee'})) {
+      disclosure.append(node('p', label + ': ' + (price.policy?.[name] || 'Not verified'), 'small'));
+    }
+    if(price.policy?.networkManagement){const policyLink=node('a','Network management policy');policyLink.href=price.policy.networkManagement;policyLink.target='_blank';policyLink.rel='noopener noreferrer';disclosure.append(policyLink);}
+    details.append(disclosure);
+  }
+  if (price.monthly != null) {
+    pricing.append(node('div', (price.starting || price.from ? 'From ' : '') + money(price.monthly) + '/mo', 'price'));
+    if (price.recurringFee != null || price.setup != null || price.equipment != null) {
+      const charges = [];
+      if(price.recurringFee != null) charges.push(money(price.recurringFee)+'/mo provider fees');
+      if(price.equipment != null) charges.push(money(price.equipment)+'/mo equipment');
+      if(price.setup != null) charges.push(money(price.setup)+' setup');
+      pricing.append(node('div',charges.join(' · '),'small'));
+    }
+    if (price.promoMonths) {
+      const regular = price.regular == null ? 'confirm the rate after that' : money(price.regular) + '/mo afterward';
+      pricing.append(node('div', 'First ' + price.promoMonths + ' months, ' + regular, 'small'));
+    }
+    if (price.total != null) {
+      pricing.append(node('div', (price.from ? 'From ' : '') + money(price.total) + ' over ' + months + ' months in known charges', 'small'));
+      const delta = savings?.(price.total, months);
+      if (delta != null) pricing.append(node('div',formatSavings(delta)+'; unverified offer','small'));
+    }
+  } else {
+    const status = price.expired
+      ? 'This promotion has ended. Confirm the current price with the provider.'
+      : 'No published price available here.';
+    pricing.append(node('div', status, 'small'));
+  }
+  card.append(details, pricing);
+  return card;
 }

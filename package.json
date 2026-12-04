@@ -5,7 +5,6 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
-    "build:pages": "node scripts/build-pages.mjs",
     "build:release": "bash scripts/build-release.sh"
   },
   "engines": {
@@ -16,7 +15,6 @@
   "files": [
     "api/",
     "public/",
-    "scripts/",
     "server.mjs",
     "vercel.json",
     "lib/"

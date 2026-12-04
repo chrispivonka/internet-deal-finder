@@ -54,7 +54,7 @@ jobs:
           done
 
   package:
-    name: Verify release packages
+    name: Verify the release package
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -67,16 +67,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build:release
-      - name: Check archive contents and checksums
-        working-directory: release
-        run: |
-          sha256sum --check --strict SHA256SUMS
-          for entry in package/server.mjs package/api/coverage.js package/public/index.html; do
-            tar -tzf ./*.tgz | grep -Fx "$entry"
-          done
-          for entry in ./index.html ./.nojekyll; do
-            tar -tzf ./*-pages.tar.gz | grep -Fx "$entry"
-          done
+      - run: bash scripts/smoke-release.sh
 
   workflow-lint:
     name: Validate workflow files
