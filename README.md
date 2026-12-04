@@ -7,7 +7,6 @@
 Find nearby internet providers, compare the real cost of their plans, and choose the best fit — without sales calls, sponsored rankings, or a required account.
 
 [![CI](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml?query=branch%3Amain)
-[![GitHub Pages](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/pages.yml/badge.svg?branch=main)](https://chrispivonka.github.io/internet-deal-finder/)
 [![Vercel demo](https://img.shields.io/badge/Vercel-Live%20demo-000?logo=vercel)](https://internet-deal-finder.vercel.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Node.js](https://img.shields.io/badge/Node.js-26.x-339933)
@@ -88,15 +87,9 @@ vercel.json         Vercel deployment configuration
 
 ## Development and CI
 
-Run `npm test` to execute the offline tests. CI runs on pull requests and pushes to `main`. It tests Node 24 and 26, checks the workflows, smoke-tests the server, and verifies the release archives. GitHub requires the aggregate `CI passed` check. Dependabot groups weekly GitHub Actions updates and checks npm monthly. Run `gh actions-lock` after changing action dependencies. A separate Pages workflow builds and deploys the static preview.
+Run `npm test` to execute the offline tests. CI runs on pull requests and pushes to `main`. It tests Node 24 and 26, checks the workflows, smoke-tests the server, and verifies the release package. GitHub requires the aggregate `CI passed` check. Dependabot groups weekly GitHub Actions updates and checks npm monthly. Run `gh actions-lock` after changing action dependencies.
 
 The [live Vercel demo](https://internet-deal-finder.vercel.app/) serves the frontend, address suggestions, and coverage lookup. The Vercel Git integration deploys the `main` branch on Node.js 26. The offline test suite mocks upstream services.
-
-## GitHub Pages preview
-
-GitHub Pages serves static files only. The preview supports themes, fictional examples and manual quote comparisons without collecting addresses. The address autocomplete and provider coverage functions require a separate server or serverless host; they are hidden in the static build.
-
-Open the [live GitHub Pages preview](https://chrispivonka.github.io/internet-deal-finder/) or build it locally with `npm run build:pages`.
 
 ## Releases
 
@@ -110,9 +103,9 @@ git tag -a "$tag" -m "Release $tag"
 git push origin "refs/tags/$tag"
 ```
 
-The Release workflow tests the tagged commit, verifies that the tag matches the package version and comes from `main`, and publishes a GitHub Release with generated notes. Prerelease tags such as `v0.5.0-rc.1` produce prereleases. A manual run builds archives for inspection without publishing.
+The Release workflow tests the tagged commit, verifies that the tag matches the package version and comes from `main`, and publishes a GitHub Release with generated notes. Prerelease tags such as `v0.5.0-rc.1` produce prereleases. A manual run builds the package for inspection without publishing.
 
-Each release contains the runnable Node app tarball, a static Pages tarball, and `SHA256SUMS`. The npm manifest stays private. Download the Node archive and extract it to run `node package/server.mjs` with Node 26. Use `shasum -a 256 -c SHA256SUMS` to verify the downloads and `gh attestation verify <archive> -R chrispivonka/internet-deal-finder` to verify build provenance.
+Each release contains the runnable Node app tarball and `SHA256SUMS`. The npm manifest stays private. Download the Node archive and extract it to run `node package/server.mjs` with Node 26. Use `shasum -a 256 -c SHA256SUMS` to verify the downloads and `gh attestation verify <archive> -R chrispivonka/internet-deal-finder` to verify build provenance.
 
 ## Privacy and data sources
 

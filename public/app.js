@@ -1,5 +1,5 @@
 import {rank,demo,profiles,switchingDelta,compareSpeed} from './engine.js';
-import {comparePublishedPrices, pricesChecked} from './prices.js';
+import {comparePublishedPrices, createPublishedPriceCard, pricesChecked} from './prices.js';
 const $=id=>document.getElementById(id);const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});let plans=[],mode='manual';
 let nearbyProviders = [];
 let priceRows = [];
@@ -18,67 +18,8 @@ function renderPublishedPrices(months) {
   results.replaceChildren();
   priceRows = comparePublishedPrices(nearbyProviders, months, liveCatalogs);
 
-  for (const price of priceRows) {
-    const card = node('article', undefined, 'plan published-plan');
-    const details = node('div', undefined, 'plan-left');
-    const pricing = node('div');
-    details.append(
-      node('h4', price.name ? price.provider + ' · ' + price.name : price.provider),
-      node('p', price.technology, 'small'),
-      node('p', price.terms ?? 'Ask the provider for an address-specific price.', 'small')
-    );
-    if (price.source) {
-      const source = node('a', 'Check with provider');
-      source.href = price.source;
-      source.target = '_blank';
-      source.rel = 'noopener noreferrer';
-      details.append(source);
-    }
-    pricing.append(node('div', 'Needs address verification', 'flag'));
-    if (price.monthly != null) {
-      const date = price.checkedAt ? new Date(price.checkedAt).toLocaleDateString('en-US', {timeZone:'UTC'}) : pricesChecked;
-      pricing.append(node('div', (price.priceStatus === 'refreshed' ? 'Source checked ' : 'Snapshot from ') + date, 'small'));
-    }
-    if (price.speedDisclosure) details.append(node('p', 'Provider speed range: ' + price.speedDisclosure, 'small'));
-    if(price.typicalDown && price.typicalUp) {
-      details.append(node('p', 'Typical download '+price.typicalDown.join('–')+' Mbps · upload '+price.typicalUp.join('–')+' Mbps · latency '+price.latency.join('–')+' ms','small'));
-      const speed = speedNote(price.typicalDown,price.typicalUp,'Typical vs. current advertised');
-      if(speed) details.append(node('p',speed+'; not a measured speed comparison.','small'));
-    }
-    if(price.labelId) details.append(node('p','Broadband label ID: '+price.labelId,'small'));
-    {
-      const disclosure = node('details');
-      disclosure.append(node('summary', 'Plan terms and limitations'));
-      for (const [name, label] of Object.entries({data:'Data allowance',contract:'Contract',congestion:'Speed and congestion',priceGuarantee:'Price guarantee'})) {
-        disclosure.append(node('p', label + ': ' + (price.policy?.[name] || 'Not verified'), 'small'));
-      }
-      if(price.policy?.networkManagement){const policyLink=node('a','Network management policy');policyLink.href=price.policy.networkManagement;policyLink.target='_blank';policyLink.rel='noopener noreferrer';disclosure.append(policyLink);}
-      details.append(disclosure);
-    }
-    if (price.monthly != null) {
-      pricing.append(node('div', (price.starting || price.from ? 'From ' : '') + money(price.monthly) + '/mo', 'price'));
-      if (price.recurringFee != null || price.setup != null || price.equipment != null) {
-        const charges = [];
-        if(price.recurringFee != null) charges.push(money(price.recurringFee)+'/mo provider fees');
-        if(price.equipment != null) charges.push(money(price.equipment)+'/mo equipment');
-        if(price.setup != null) charges.push(money(price.setup)+' setup');
-        pricing.append(node('div',charges.join(' · '),'small'));
-      }
-      if (price.promoMonths) {
-        const regular = price.regular == null ? 'confirm the rate after that' : money(price.regular) + '/mo afterward';
-        pricing.append(node('div', 'First ' + price.promoMonths + ' months, ' + regular, 'small'));
-      }
-      if (price.total != null) {
-        pricing.append(node('div', (price.from ? 'From ' : '') + money(price.total) + ' over ' + months + ' months in known charges', 'small'));
-        const delta=savings(price.total,months);
-        if(delta!==null) pricing.append(node('div',formatSavings(delta)+'; unverified offer','small'));
-      }
-    } else {
-      pricing.append(node('div', 'No published price available here.', 'small'));
-    }
-    card.append(details, pricing);
-    results.append(card);
-  }
+  const comparisons = {speedNote, savings, formatSavings};
+  results.append(...priceRows.map(price => createPublishedPriceCard(price, months, node, money, comparisons)));
 }
 
 $('publishedPriceDate').textContent = 'Unrefreshed offers use the ' + pricesChecked + ' snapshot; exact address pricing is not verified.';
@@ -204,5 +145,3 @@ function showSuggestions(data){items=data;options.replaceChildren();active=-1;fo
 addressInput.addEventListener('input',()=>{closeSuggestions();const query=addressInput.value.trim();if(query.length<5||query.length>180)return;const token=revision;timer=setTimeout(async()=>{controller=new AbortController();addressStatus.textContent='Finding addresses…';try{const response=await fetch('/api/suggest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query}),signal:controller.signal});if(!response.ok)throw Error('Unavailable');const data=await response.json();if(token===revision)showSuggestions(data.suggestions||[]);}catch(e){if(token===revision&&e.name!=='AbortError')addressStatus.textContent='Suggestions unavailable. You can still enter your full address.';}},400);});
 addressInput.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSuggestions();return;}if(!items.length)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(e.key==='ArrowDown'?(active+1)%items.length:(active<=0?items.length-1:active-1));}else if(e.key==='Enter'&&active>=0){e.preventDefault();choose(active);}else if(e.key==='Tab'){closeSuggestions();}});
 addressInput.addEventListener('blur',()=>closeSuggestions());
-
-if(document.documentElement.dataset.static==='true'){$('staticQuote').onclick=()=>openQuote();}
