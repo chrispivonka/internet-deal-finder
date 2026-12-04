@@ -49,6 +49,44 @@ export function parseVerizon(html, now = new Date()) {
   };
 }
 
+
+const TMOBILE_SOURCE = 'https://www.t-mobile.com/home-internet/plans';
+export function parseTMobile(html, now = new Date()) {
+  const text = plain(html).replace(/[\u2010-\u2015]/g, '-');
+  const plans = [];
+  for (const [label,name] of [['Rely','Rely'],['Amplified','Amplified'],['All[ -]In','All-In']]) {
+    const pattern = new RegExp('\\b'+label+' Home Internet\\s*[-:]?\\s*Monthly Price\\s*\\$(\\d+(?:\\.\\d{2})?)([\\s\\S]{0,2500}?)Unique plan identifier:\\s*([A-Z0-9]+)','gi');
+    const records = [];
+    for (const m of text.matchAll(pattern)) {
+      const body = m[2];
+      const base = Number(m[1]);
+      const exact = body.match(/Monthly Price\s*[-:]?\s*1 line\s*\$(\d+(?:\.\d{2})?)/i);
+      const fee = body.match(/Regulatory programs\s*\/\s*Telco recovery fee\s*\$(\d+(?:\.\d{2})?)/i);
+      const setup = body.match(/Device connection charge\s*\$(\d+(?:\.\d{2})?)/i);
+      const down = body.match(/Typical Download Speed\s*(\d+)\s*-\s*(\d+)\s*Mbps/i);
+      const up = body.match(/Typical Upload Speed\s*(\d+)\s*-\s*(\d+)\s*Mbps/i);
+      const latency = body.match(/Typical Latency\s*(\d+)\s*-\s*(\d+)\s*ms/i);
+      if (!exact || Number(exact[1])!==base || base<20 || base>200 || !fee || !setup || !down || !up || !latency ||
+          !/not an introductory rate/i.test(body) || !/does not include autopay or other discounts/i.test(body) ||
+          Number(fee[1])>30 || Number(setup[1])>200 ||
+          [down,up,latency].some(r=>Number(r[1])<=0 || Number(r[2])<Number(r[1]))) throw Error('Unrecognized label details');
+      records.push({name,monthly:base,recurringFee:Number(fee[1]),setup:Number(setup[1]),
+        typicalDown:[Number(down[1]),Number(down[2])],typicalUp:[Number(up[1]),Number(up[2])],latency:[Number(latency[1]),Number(latency[2])],
+        labelId:m[3],terms:'Undiscounted broadband-label rate. Includes listed provider recurring and connection fees in estimates; taxes and regional charges excluded.',
+        policy:{
+          data:/Data Included with Monthly Price\s*Unlimited/i.test(body)&&/Charges for Additional Data Usage\s*\$0\b/i.test(body)?'Unlimited data; no additional usage charge listed.':null,
+          contract:/does not require a yearly contract/i.test(body)&&/Early termination fee\s*\$0\b/i.test(body)?'No annual contract or early termination charge listed.':null,
+          congestion:'Fixed wireless speeds vary with location and network conditions.',
+          priceGuarantee:null,
+          networkManagement:'https://www.t-mobile.com/responsibility/consumer-info/policies/internet-service'
+        }});
+    }
+    if (!records.length || records.some(r=>JSON.stringify(r)!==JSON.stringify(records[0]))) throw Error('Missing or conflicting broadband label');
+    plans.push(records[0]);
+  }
+  return {provider:'t mobile',technology:'wireless',source:TMOBILE_SOURCE,checkedAt:now.toISOString(),plans};
+}
+
 async function readBounded(response) {
   if (!response.body || Number(response.headers.get('content-length')) > MAX_BYTES) throw new Error('Invalid response size');
   const reader = response.body.getReader();
@@ -70,19 +108,19 @@ async function readBounded(response) {
 }
 
 // Per-instance cache, not a distributed rate limiter. Concurrent requests share one fetch.
-export function createPriceService({fetcher = fetch, clock = Date.now} = {}) {
+export function createPriceService({fetcher = fetch, clock = Date.now, source = SOURCE, parser = parseVerizon} = {}) {
   let value = null, expires = 0, pending = null;
   return async function refresh() {
     if (clock() < expires && value) return value;
     if (pending) return pending;
     pending = (async () => {
       try {
-        const response = await fetcher(SOURCE, {
+        const response = await fetcher(source, {
           headers: {Accept: 'text/html', 'User-Agent': 'InternetDealFinder/0.4 (public plan comparison)'},
           redirect: 'error', signal: AbortSignal.timeout(7000)
         });
         if (!response.ok || !/text\/html/i.test(response.headers.get('content-type') || '')) throw new Error('Unavailable source');
-        const catalog = parseVerizon(await readBounded(response), new Date(clock()));
+        const catalog = parser(await readBounded(response), new Date(clock()));
         value = {status: 'refreshed', catalogs: [catalog]};
         expires = clock() + TTL;
       } catch {
@@ -95,14 +133,20 @@ export function createPriceService({fetcher = fetch, clock = Date.now} = {}) {
   };
 }
 
-export const refreshPrices = createPriceService();
+const refreshVerizon = createPriceService();
+const refreshTMobile = createPriceService({source:TMOBILE_SOURCE,parser:parseTMobile});
+export async function refreshPrices() {
+  const results = await Promise.all([refreshVerizon(),refreshTMobile()]);
+  const catalogs = results.flatMap(r=>r.catalogs);
+  return {status:catalogs.length?'refreshed':'source_unavailable',catalogs,partial:catalogs.length===1};
+}
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({error: 'GET only'});
   }
   const result = await refreshPrices();
-  res.setHeader('Cache-Control', result.status === 'refreshed'
+  res.setHeader('Cache-Control', result.status === 'refreshed' && !result.partial
     ? 'public, max-age=300, s-maxage=21600' : 'public, max-age=60, s-maxage=900');
   return res.status(200).json(result);
 }

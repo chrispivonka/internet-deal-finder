@@ -18,6 +18,7 @@
     "public/",
     "scripts/",
     "server.mjs",
-    "vercel.json"
+    "vercel.json",
+    "lib/"
   ]
 }

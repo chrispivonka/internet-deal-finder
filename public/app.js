@@ -1,4 +1,4 @@
-import {rank,demo,profiles} from './engine.js';
+import {rank,demo,profiles,switchingDelta,compareSpeed} from './engine.js';
 import {comparePublishedPrices, pricesChecked} from './prices.js';
 const $=id=>document.getElementById(id);const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});let plans=[],mode='manual';
 let nearbyProviders = [];
@@ -6,7 +6,8 @@ let priceRows = [];
 let liveCatalogs = [];
 let priceRequest = null;
 let currentBill = null;
-function render(){const months=Number(document.querySelector('[name=horizon]:checked').value),profile=$('profile').value;renderPublishedPrices(months);const rows=rank(plans,months,profile);$('results').replaceChildren();if(!rows.length){$('results').append(node('div','No quotes yet. Add a provider offer to calculate its total cost.','empty'));return;}rows.forEach((p,i)=>{const card=node('article',undefined,'plan'+(!i?' best':'')),left=node('div',undefined,'plan-left'),right=node('div');if(!i)left.append(node('div',(mode==='demo'?'Example: ':'')+(p.meets?'Best value among entered quotes':'Closest fit — below speed target'),'flag'));left.append(node('h3',p.name),node('p',`${p.technology} · ${p.down} Mbps down / ${p.up} Mbps up`),node('p',p.meets?'Meets selected speed targets':`Below selected targets (${profiles[profile].down}/${profiles[profile].up} Mbps)`,'small'));const rm=node('button','Remove','remove');rm.onclick=()=>{plans=plans.filter(x=>x.id!==p.id);render()};left.append(rm);right.append(node('div',money(p.total/months)+'/mo','price'),node('div',`${money(p.total)} over ${months} months`,'small'),node('div',`Intro ${money(p.intro)} · regular ${money(p.regular)} · equipment ${money(p.equipment)}/mo`,'small'));if(currentBill!==null){const difference=currentBill*months-p.total;right.append(node('div',difference>=0?money(difference)+' estimated savings vs. current bill':money(-difference)+' more than current bill','small'));}card.append(left,right);$('results').append(card)})}
+let retained = 0, exitFee = 0, currentDown = null, currentUp = null;
+function render(){const months=Number(document.querySelector('[name=horizon]:checked').value),profile=$('profile').value;renderPublishedPrices(months);const rows=rank(plans,months,profile);$('results').replaceChildren();if(!rows.length){$('results').append(node('div','No quotes yet. Add a provider offer to calculate its total cost.','empty'));return;}rows.forEach((p,i)=>{const card=node('article',undefined,'plan'+(!i?' best':'')),left=node('div',undefined,'plan-left'),right=node('div');if(!i)left.append(node('div',(mode==='demo'?'Example: ':'')+(p.meets?'Best value among entered quotes':'Closest fit — below speed target'),'flag'));left.append(node('h3',p.name),node('p',`${p.technology} · ${p.down} Mbps down / ${p.up} Mbps up`),node('p',p.meets?'Meets selected speed targets':`Below selected targets (${profiles[profile].down}/${profiles[profile].up} Mbps)`,'small'));const rm=node('button','Remove','remove');rm.onclick=()=>{plans=plans.filter(x=>x.id!==p.id);render()};left.append(rm);right.append(node('div',money(p.total/months)+'/mo','price'),node('div',`${money(p.total)} over ${months} months`,'small'),node('div',`Intro ${money(p.intro)} · regular ${money(p.regular)} · equipment ${money(p.equipment)}/mo`,'small'));if(mode!=='demo') {const delta = savings(p.total,months);if(delta!==null) right.append(node('div',formatSavings(delta),'small')); const speed = speedNote([p.down,p.down],[p.up,p.up],'Quoted vs. current advertised');if(speed)left.append(node('p',speed,'small'));}card.append(left,right);$('results').append(card)})}
 document.querySelectorAll('[name=horizon]').forEach(e=>e.onchange=render);$('profile').onchange=render;$('privacyToggle').onclick=()=>{const open=$('privacyDetails').hidden;$('privacyDetails').hidden=!open;$('privacyToggle').setAttribute('aria-expanded',String(open));};$('promoToggle').onchange=()=>{$('promoFields').hidden=!$('promoToggle').checked};$('demo').onclick=()=>{if(mode==='manual'&&plans.length&&!confirm('Replace entered quotes with fictional examples?'))return;$('compare').hidden=false;mode='demo';plans=demo.map(x=>({...x}));$('mode').textContent='FICTIONAL EXAMPLES — not real offers or address availability. Adding a real quote clears these examples.';render();$('compare').scrollIntoView({behavior:'smooth'})};
 function openQuote(p){$('compare').hidden=false;$('quote').hidden=false;$('quote').reset();$('promoFields').hidden=true;if(p){$('quote').elements.name.value=p.name;const tech=[...$('quote').elements.technology.options].find(o=>o.value.toLowerCase()===p.technology.toLowerCase());if(tech)$('quote').elements.technology.value=tech.value;}$('quote').scrollIntoView({behavior:'smooth'});$('quote').elements.name.focus({preventScroll:true});}
 $('showQuote').onclick=()=>openQuote();$('cancelQuote').onclick=()=>{$('quote').hidden=true};$('quote').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));for(const k of ['down','up','intro','promoMonths','regular','equipment','setup','credit'])f[k]=Number(f[k]);if(!$('promoToggle').checked){f.intro=f.regular;f.promoMonths=0;}if(mode==='demo')plans=[];mode='manual';f.id=crypto.randomUUID();plans.push(f);$('mode').textContent='User-entered quotes — verify all costs and availability with each provider.';e.target.reset();e.target.hidden=true;render()};
@@ -39,26 +40,38 @@ function renderPublishedPrices(months) {
       pricing.append(node('div', (price.priceStatus === 'refreshed' ? 'Source checked ' : 'Snapshot from ') + date, 'small'));
     }
     if (price.speedDisclosure) details.append(node('p', 'Provider speed range: ' + price.speedDisclosure, 'small'));
-    if (price.policy) {
+    if(price.typicalDown && price.typicalUp) {
+      details.append(node('p', 'Typical download '+price.typicalDown.join('–')+' Mbps · upload '+price.typicalUp.join('–')+' Mbps · latency '+price.latency.join('–')+' ms','small'));
+      const speed = speedNote(price.typicalDown,price.typicalUp,'Typical vs. current advertised');
+      if(speed) details.append(node('p',speed+'; not a measured speed comparison.','small'));
+    }
+    if(price.labelId) details.append(node('p','Broadband label ID: '+price.labelId,'small'));
+    {
       const disclosure = node('details');
       disclosure.append(node('summary', 'Plan terms and limitations'));
       for (const [name, label] of Object.entries({data:'Data allowance',contract:'Contract',congestion:'Speed and congestion',priceGuarantee:'Price guarantee'})) {
-        disclosure.append(node('p', label + ': ' + (price.policy[name] || 'Not verified'), 'small'));
+        disclosure.append(node('p', label + ': ' + (price.policy?.[name] || 'Not verified'), 'small'));
       }
+      if(price.policy?.networkManagement){const policyLink=node('a','Network management policy');policyLink.href=price.policy.networkManagement;policyLink.target='_blank';policyLink.rel='noopener noreferrer';disclosure.append(policyLink);}
       details.append(disclosure);
     }
     if (price.monthly != null) {
       pricing.append(node('div', (price.starting || price.from ? 'From ' : '') + money(price.monthly) + '/mo', 'price'));
+      if (price.recurringFee != null || price.setup != null || price.equipment != null) {
+        const charges = [];
+        if(price.recurringFee != null) charges.push(money(price.recurringFee)+'/mo provider fees');
+        if(price.equipment != null) charges.push(money(price.equipment)+'/mo equipment');
+        if(price.setup != null) charges.push(money(price.setup)+' setup');
+        pricing.append(node('div',charges.join(' · '),'small'));
+      }
       if (price.promoMonths) {
         const regular = price.regular == null ? 'confirm the rate after that' : money(price.regular) + '/mo afterward';
         pricing.append(node('div', 'First ' + price.promoMonths + ' months, ' + regular, 'small'));
       }
       if (price.total != null) {
         pricing.append(node('div', (price.from ? 'From ' : '') + money(price.total) + ' over ' + months + ' months in known charges', 'small'));
-        if (currentBill !== null) {
-          const difference = currentBill * months - price.total;
-          pricing.append(node('div', (difference >= 0 ? money(difference) + ' potential savings' : money(-difference) + ' potentially more') + ' vs. current bill; unverified offer', 'small'));
-        }
+        const delta=savings(price.total,months);
+        if(delta!==null) pricing.append(node('div',formatSavings(delta)+'; unverified offer','small'));
       }
     } else {
       pricing.append(node('div', 'No published price available here.', 'small'));
@@ -69,23 +82,27 @@ function renderPublishedPrices(months) {
 }
 
 $('publishedPriceDate').textContent = 'Unrefreshed offers use the ' + pricesChecked + ' snapshot; exact address pricing is not verified.';
+function savings(total, months) {return switchingDelta({bill:currentBill,retained,exitFee,total,months});}
+function formatSavings(delta){return delta>=0?money(delta)+' estimated savings vs. current bill':money(-delta)+' estimated additional cost vs. current bill';}
+function speedNote(down,up,label){
+  const d=compareSpeed(currentDown,down),u=compareSpeed(currentUp,up);
+  return [d?'download '+d+' current speed':null,u?'upload '+u+' current speed':null].filter(Boolean).length
+    ?label+': '+[d?'download '+d+' current speed':null,u?'upload '+u+' current speed':null].filter(Boolean).join(' · '):'';
+}
 const bill = node('details');
-bill.append(node('summary', 'Compare with what you pay today'));
-const billLabel = node('label', 'Current monthly internet bill ($, optional)');
-billLabel.htmlFor = 'currentBill';
-const billInput = node('input');
-billInput.id = 'currentBill';
-billInput.type = 'number';
-billInput.min = '0';
-billInput.max = '10000';
-billInput.step = '0.01';
-billInput.inputMode = 'decimal';
-billInput.addEventListener('input', () => {
-  const value = billInput.valueAsNumber;
-  currentBill = billInput.value !== '' && billInput.validity.valid && Number.isFinite(value) ? value : null;
-  render();
-});
-bill.append(billLabel, billInput, node('p','Assumes your current bill stays unchanged. Includes only known costs and does not store or transmit your bill.','small'));
+bill.append(node('summary', 'Compare with your current plan'));
+function billField(id,label,step,max,apply){
+  const l=node('label',label);l.htmlFor=id;
+  const input=node('input');input.id=id;input.type='number';input.min='0';input.max=String(max);input.step=step;input.inputMode='decimal';
+  input.addEventListener('input',()=>{apply(input.value!==''&&input.validity.valid&&Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null);render();});
+  bill.append(l,input);
+}
+billField('currentBill','Current total monthly internet bill ($)', '0.01',10000,v=>currentBill=v);
+billField('retainedFee','Monthly fees you will still pay after switching ($, optional)', '0.01',10000,v=>retained=v??0);
+billField('exitFee','One-time cancellation or switching cost ($, optional)', '0.01',10000,v=>exitFee=v??0);
+billField('currentDown','Current advertised download (Mbps, optional)', '1',100000,v=>currentDown=v);
+billField('currentUp','Current advertised upload (Mbps, optional)', '1',100000,v=>currentUp=v);
+bill.append(node('p','Assumes the current bill stays constant. Add unavoidable property fees or cancellation costs to avoid overstating savings. Prices and advertised speeds are not guaranteed; this comparison stays in your browser.','small'));
 $('results').before(bill);
 
 async function loadLivePrices() {
@@ -142,7 +159,7 @@ $('search').onsubmit = async e => {
       : summary;
     nearbyProviders = data.providers;
     render();
-    if (nearbyProviders.some(p => /verizon/i.test(p.name) && /wireless|5g|lte/i.test(p.technology))) await loadLivePrices();
+    if (nearbyProviders.some(p => /verizon|t[ -]?mobile/i.test(p.name) && /wireless|5g|lte/i.test(p.technology))) await loadLivePrices();
     $('priceJump').hidden = !nearbyProviders.length;
     for (const provider of nearbyProviders) {
       const card = node('article', undefined, 'provider');
