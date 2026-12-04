@@ -1,3 +1,4 @@
+import {guardCoverage,parseBody} from '../lib/request-guard.js';
 export async function lookup(address, fetcher=fetch) {
   if(typeof address!=='string'||address.trim().length<12||address.length>300||! /\d/.test(address)) throw Object.assign(new Error('Enter a full US street address, city, state and ZIP.'),{status:400});
   address = address.trim();
@@ -30,5 +31,5 @@ export async function lookup(address, fetcher=fetch) {
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({error:'POST only'});}
-  try{const body=typeof req.body==='string'?JSON.parse(req.body):req.body;return res.status(200).json(await lookup(body?.address));}catch(e){return res.status(e.status||502).json({error:e.status?e.message:'Coverage lookup failed. Try again or use the FCC map.'});}
+  try{const body=parseBody(req.body);return res.status(200).json(await guardCoverage(()=>lookup(body.address)));}catch(e){if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));return res.status(e.status||502).json({error:e.status?e.message:'Coverage lookup failed. Try again or use the FCC map.'});}
 }
