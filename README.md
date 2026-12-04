@@ -17,7 +17,7 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 
 </div>
 
-> **Early prototype:** Coverage results are geographic estimates. Published prices appear automatically when available and need verification with the provider. Verizon 5G has an experimental live source adapter; other providers use dated snapshots. Example plans are fictional.
+> **Early prototype:** Coverage results are geographic estimates. Published prices appear automatically when available and need verification with the provider. Verizon 5G and T-Mobile 5G have experimental live source adapters; other providers use dated snapshots. Example plans are fictional.
 
 ## Features
 
@@ -25,9 +25,9 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 | --- | --- |
 | Address autocomplete | Suggests US street addresses as you type, with keyboard navigation and an optional apartment/unit field. |
 | Provider discovery | Finds nearby providers from an FCC-derived coverage API. If the street address cannot be located, the app can show a labeled ZIP-code estimate. |
-| Published plan prices | Matches nearby providers and technologies to public offers. Checks the Verizon 5G comparison table on demand, falling back to clearly dated snapshots when the source is unavailable. |
-| Plan disclosures | Shows source-checked speed ranges and available data, contract and price-guarantee disclosures for the live Verizon adapter. Unknown terms are not assumed. |
-| Existing bill comparison | Optionally enter your current monthly bill to see estimated savings over the selected period. The bill stays in browser memory. |
+| Published plan prices | Matches nearby providers and technologies to public offers. Checks the Verizon 5G comparison table and T-Mobile broadband labels on demand, falling back to clearly dated snapshots when the source is unavailable. |
+| Plan disclosures | Shows source-checked speed ranges and available data, contract and price-guarantee disclosures for supported live adapters. Unknown terms are not assumed. |
+| Existing bill comparison | Optionally enter your current bill, unavoidable retained fees, cancellation costs, and advertised speeds to compare known charges and speed ranges over the selected period. The bill stays in browser memory. |
 | True cost comparison | Includes known introductory prices, regular rates, equipment, setup fees and guaranteed credits. |
 | Personalized ranking | Compares 12-, 24- or 36-month costs against household speed targets. |
 | Light and dark themes | Follows system preferences by default and remembers manual selections locally. |
@@ -60,9 +60,9 @@ The quote calculator requires the regular rate. Taxes, unannounced increases, un
 
 ## Live public-price refresh (experimental)
 
-When a coverage result contains Verizon 5G, the browser requests `GET /api/prices`. The adapter reads the official public plan table, not a customer's address, and rejects ambiguous prices, incomplete tables and changed AutoPay context. No API key or browser automation is required. Successful results are cached for six hours per server instance; failures retry after fifteen minutes. Requests are coalesced, bounded to 4 MiB and time out after seven seconds. The static Pages build still does not access the backend.
+When a coverage result contains Verizon or T-Mobile fixed wireless, the browser requests `GET /api/prices`. The adapters read official public plan disclosures, never a customer's address, and reject ambiguous or incomplete source records. The Verizon table uses a conditional AutoPay rate; T-Mobile uses the undiscounted broadband label, including separately listed provider and connection fees. Regional charges and taxes are excluded, and no promotional credits or price guarantees are inferred. No API key or browser automation is required. Successful results are cached for six hours per server instance; failures retry after fifteen minutes. Requests are coalesced, bounded to 4 MiB and time out after seven seconds. The static Pages build still does not access the backend.
 
-If retrieval or parsing fails, the UI shows the dated snapshot rather than marking it as live. No provider-specific account, address lookup, rate guarantee or shopping cart is accessed by this adapter. The public table was inspected, but the deployed raw HTML parser must still be verified; upstream markup may vary or block automated requests. Review provider access and redistribution terms before enabling broad production usage. Do not bypass access controls. This per-instance cache is not a distributed rate limiter.
+If retrieval or parsing fails, the UI shows the dated snapshot rather than marking it as live. No provider-specific account, address lookup, rate guarantee or shopping cart is accessed by this adapter. The public disclosures were inspected, but the deployed raw HTML parsers must still be verified; upstream markup may vary or block automated requests. Review provider access and redistribution terms before enabling broad production usage. Do not bypass access controls. This per-instance cache is not a distributed rate limiter. Coverage and autocomplete also have process-local concurrency and request budgets, returning HTTP 429 with Retry-After when saturated. These guards protect upstream services without recording client identifiers. For public production traffic, configure a distributed Vercel Firewall rate-limit rule on `/api/*` (review plan limits and billing first). Baseline security headers are configured for Node and Vercel; static Pages hosting has separate header limitations.
 
 ## Architecture
 
@@ -131,11 +131,11 @@ The app does not persist searched addresses or require an account. Partial addre
 - [ ] Confirm exact-property and apartment-level availability
 - [x] Initial live price adapter, source timestamps, and dated fallback
 - [ ] Verify live adapter against deployed raw responses; expand to other providers and address-specific broadband labels
-- [x] Initial structured terms display for live Verizon offers
+- [x] Structured terms, typical speed ranges and latency from supported live offers
 - [ ] Expand verified policy extraction to additional providers, caps, throttling, fees and promotional conditions
-- [x] Optional existing monthly bill comparison against known charges
-- [ ] Compare existing speeds and verified alternatives, including switching and unavoidable fees
-- [x] Bound price adapter response size, timeouts, caching and concurrent fetches
+- [x] Existing bill, retained charges, switching fees and advertised-speed comparison
+- [ ] Compare measured performance and verified address-specific alternatives
+- [x] Bound price adapter response size, timeouts, caching and concurrent fetches; admission control and baseline response headers
 - [ ] Add distributed production rate limiting, monitoring, accessibility audit and browser automation
 
 ## License
