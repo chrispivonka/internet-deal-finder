@@ -93,7 +93,7 @@ function estimate(plan, months) {
   const standardRate = plan.promoMonths ? plan.regular : plan.monthly;
   if (standardMonths && standardRate == null) return null;
   return Math.round((introductoryMonths * plan.monthly + standardMonths * (standardRate ?? 0) +
-    months * (plan.equipment ?? 0) + (plan.setup ?? 0)) * 100) / 100;
+    months * ((plan.equipment ?? 0) + (plan.recurringFee ?? 0)) + (plan.setup ?? 0)) * 100) / 100;
 }
 
 export function comparePublishedPrices(providers, months, liveCatalogs = []) {
