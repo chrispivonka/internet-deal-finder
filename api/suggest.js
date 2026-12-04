@@ -1,3 +1,4 @@
+import {guardSuggest,parseBody} from '../lib/request-guard.js';
 // Small-scale prototype adapter. Photon public instance has no production SLA.
 export async function suggest(query, fetcher=fetch) {
   if(typeof query!=='string'||query.trim().length<5||query.length>180) throw Object.assign(new Error('Enter at least five characters.'),{status:400});
@@ -18,5 +19,5 @@ export async function suggest(query, fetcher=fetch) {
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({error:'POST only'});}
-  try{const body=typeof req.body==='string'?JSON.parse(req.body):req.body;return res.status(200).json(await suggest(body?.query));}catch(e){return res.status(e.status||502).json({error:e.status?e.message:'Suggestions unavailable. Enter the full address manually.'});}
+  try{const body=parseBody(req.body);return res.status(200).json(await guardSuggest(()=>suggest(body.query)));}catch(e){if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));return res.status(e.status||502).json({error:e.status?e.message:'Suggestions unavailable. Enter the full address manually.'});}
 }
