@@ -4,3 +4,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      workflow-actions:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      compatible-npm-updates:
+        update-types: [minor, patch]
