@@ -3,7 +3,10 @@ import {comparePublishedPrices, pricesChecked} from './prices.js';
 const $=id=>document.getElementById(id);const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});let plans=[],mode='manual';
 let nearbyProviders = [];
 let priceRows = [];
-function render(){const months=Number(document.querySelector('[name=horizon]:checked').value),profile=$('profile').value;renderPublishedPrices(months);const rows=rank(plans,months,profile);$('results').replaceChildren();if(!rows.length){$('results').append(node('div','No quotes yet. Add a provider offer to calculate its total cost.','empty'));return;}rows.forEach((p,i)=>{const card=node('article',undefined,'plan'+(!i?' best':'')),left=node('div',undefined,'plan-left'),right=node('div');if(!i)left.append(node('div',(mode==='demo'?'Example: ':'')+(p.meets?'Best value among entered quotes':'Closest fit — below speed target'),'flag'));left.append(node('h3',p.name),node('p',`${p.technology} · ${p.down} Mbps down / ${p.up} Mbps up`),node('p',p.meets?'Meets selected speed targets':`Below selected targets (${profiles[profile].down}/${profiles[profile].up} Mbps)`,'small'));const rm=node('button','Remove','remove');rm.onclick=()=>{plans=plans.filter(x=>x.id!==p.id);render()};left.append(rm);right.append(node('div',money(p.total/months)+'/mo','price'),node('div',`${money(p.total)} over ${months} months`,'small'),node('div',`Intro ${money(p.intro)} · regular ${money(p.regular)} · equipment ${money(p.equipment)}/mo`,'small'));card.append(left,right);$('results').append(card)})}
+let liveCatalogs = [];
+let priceRequest = null;
+let currentBill = null;
+function render(){const months=Number(document.querySelector('[name=horizon]:checked').value),profile=$('profile').value;renderPublishedPrices(months);const rows=rank(plans,months,profile);$('results').replaceChildren();if(!rows.length){$('results').append(node('div','No quotes yet. Add a provider offer to calculate its total cost.','empty'));return;}rows.forEach((p,i)=>{const card=node('article',undefined,'plan'+(!i?' best':'')),left=node('div',undefined,'plan-left'),right=node('div');if(!i)left.append(node('div',(mode==='demo'?'Example: ':'')+(p.meets?'Best value among entered quotes':'Closest fit — below speed target'),'flag'));left.append(node('h3',p.name),node('p',`${p.technology} · ${p.down} Mbps down / ${p.up} Mbps up`),node('p',p.meets?'Meets selected speed targets':`Below selected targets (${profiles[profile].down}/${profiles[profile].up} Mbps)`,'small'));const rm=node('button','Remove','remove');rm.onclick=()=>{plans=plans.filter(x=>x.id!==p.id);render()};left.append(rm);right.append(node('div',money(p.total/months)+'/mo','price'),node('div',`${money(p.total)} over ${months} months`,'small'),node('div',`Intro ${money(p.intro)} · regular ${money(p.regular)} · equipment ${money(p.equipment)}/mo`,'small'));if(currentBill!==null){const difference=currentBill*months-p.total;right.append(node('div',difference>=0?money(difference)+' estimated savings vs. current bill':money(-difference)+' more than current bill','small'));}card.append(left,right);$('results').append(card)})}
 document.querySelectorAll('[name=horizon]').forEach(e=>e.onchange=render);$('profile').onchange=render;$('privacyToggle').onclick=()=>{const open=$('privacyDetails').hidden;$('privacyDetails').hidden=!open;$('privacyToggle').setAttribute('aria-expanded',String(open));};$('promoToggle').onchange=()=>{$('promoFields').hidden=!$('promoToggle').checked};$('demo').onclick=()=>{if(mode==='manual'&&plans.length&&!confirm('Replace entered quotes with fictional examples?'))return;$('compare').hidden=false;mode='demo';plans=demo.map(x=>({...x}));$('mode').textContent='FICTIONAL EXAMPLES — not real offers or address availability. Adding a real quote clears these examples.';render();$('compare').scrollIntoView({behavior:'smooth'})};
 function openQuote(p){$('compare').hidden=false;$('quote').hidden=false;$('quote').reset();$('promoFields').hidden=true;if(p){$('quote').elements.name.value=p.name;const tech=[...$('quote').elements.technology.options].find(o=>o.value.toLowerCase()===p.technology.toLowerCase());if(tech)$('quote').elements.technology.value=tech.value;}$('quote').scrollIntoView({behavior:'smooth'});$('quote').elements.name.focus({preventScroll:true});}
 $('showQuote').onclick=()=>openQuote();$('cancelQuote').onclick=()=>{$('quote').hidden=true};$('quote').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));for(const k of ['down','up','intro','promoMonths','regular','equipment','setup','credit'])f[k]=Number(f[k]);if(!$('promoToggle').checked){f.intro=f.regular;f.promoMonths=0;}if(mode==='demo')plans=[];mode='manual';f.id=crypto.randomUUID();plans.push(f);$('mode').textContent='User-entered quotes — verify all costs and availability with each provider.';e.target.reset();e.target.hidden=true;render()};
@@ -12,7 +15,7 @@ function renderPublishedPrices(months) {
   section.hidden = !nearbyProviders.length;
   const results = $('publishedPriceResults');
   results.replaceChildren();
-  priceRows = comparePublishedPrices(nearbyProviders, months);
+  priceRows = comparePublishedPrices(nearbyProviders, months, liveCatalogs);
 
   for (const price of priceRows) {
     const card = node('article', undefined, 'plan published-plan');
@@ -30,7 +33,20 @@ function renderPublishedPrices(months) {
       source.rel = 'noopener noreferrer';
       details.append(source);
     }
-    pricing.append(node('div', 'Needs verification', 'flag'));
+    pricing.append(node('div', 'Needs address verification', 'flag'));
+    if (price.monthly != null) {
+      const date = price.checkedAt ? new Date(price.checkedAt).toLocaleDateString('en-US', {timeZone:'UTC'}) : pricesChecked;
+      pricing.append(node('div', (price.priceStatus === 'refreshed' ? 'Source checked ' : 'Snapshot from ') + date, 'small'));
+    }
+    if (price.speedDisclosure) details.append(node('p', 'Provider speed range: ' + price.speedDisclosure, 'small'));
+    if (price.policy) {
+      const disclosure = node('details');
+      disclosure.append(node('summary', 'Plan terms and limitations'));
+      for (const [name, label] of Object.entries({data:'Data allowance',contract:'Contract',congestion:'Speed and congestion',priceGuarantee:'Price guarantee'})) {
+        disclosure.append(node('p', label + ': ' + (price.policy[name] || 'Not verified'), 'small'));
+      }
+      details.append(disclosure);
+    }
     if (price.monthly != null) {
       pricing.append(node('div', (price.starting || price.from ? 'From ' : '') + money(price.monthly) + '/mo', 'price'));
       if (price.promoMonths) {
@@ -39,6 +55,10 @@ function renderPublishedPrices(months) {
       }
       if (price.total != null) {
         pricing.append(node('div', (price.from ? 'From ' : '') + money(price.total) + ' over ' + months + ' months in known charges', 'small'));
+        if (currentBill !== null) {
+          const difference = currentBill * months - price.total;
+          pricing.append(node('div', (difference >= 0 ? money(difference) + ' potential savings' : money(-difference) + ' potentially more') + ' vs. current bill; unverified offer', 'small'));
+        }
       }
     } else {
       pricing.append(node('div', 'No published price available here.', 'small'));
@@ -48,7 +68,44 @@ function renderPublishedPrices(months) {
   }
 }
 
-$('publishedPriceDate').textContent = 'Published prices checked ' + pricesChecked + '.';
+$('publishedPriceDate').textContent = 'Unrefreshed offers use the ' + pricesChecked + ' snapshot; exact address pricing is not verified.';
+const bill = node('details');
+bill.append(node('summary', 'Compare with what you pay today'));
+const billLabel = node('label', 'Current monthly internet bill ($, optional)');
+billLabel.htmlFor = 'currentBill';
+const billInput = node('input');
+billInput.id = 'currentBill';
+billInput.type = 'number';
+billInput.min = '0';
+billInput.max = '10000';
+billInput.step = '0.01';
+billInput.inputMode = 'decimal';
+billInput.addEventListener('input', () => {
+  const value = billInput.valueAsNumber;
+  currentBill = billInput.value !== '' && billInput.validity.valid && Number.isFinite(value) ? value : null;
+  render();
+});
+bill.append(billLabel, billInput, node('p','Assumes your current bill stays unchanged. Includes only known costs and does not store or transmit your bill.','small'));
+$('results').before(bill);
+
+async function loadLivePrices() {
+  if (priceRequest) return priceRequest;
+  priceRequest = (async () => {
+    try {
+      const response = await fetch('/api/prices', {signal:AbortSignal.timeout(9000)});
+      if (!response.ok) throw Error('Price refresh failed');
+      const data = await response.json();
+      liveCatalogs = data.status === 'refreshed' && Array.isArray(data.catalogs) ? data.catalogs : [];
+    } catch {
+      liveCatalogs = [];
+    }
+    $('publishedPriceDate').textContent = liveCatalogs.length
+      ? 'Live source check available for select providers; other prices are dated snapshots. All require address confirmation.'
+      : 'Live price source unavailable. Showing dated published snapshots, not current quotes.';
+    render();
+  })().finally(() => {priceRequest = null;});
+  return priceRequest;
+}
 $('search').onsubmit = async e => {
   e.preventDefault();
   closeSuggestions();
@@ -85,6 +142,7 @@ $('search').onsubmit = async e => {
       : summary;
     nearbyProviders = data.providers;
     render();
+    if (nearbyProviders.some(p => /verizon/i.test(p.name) && /wireless|5g|lte/i.test(p.technology))) await loadLivePrices();
     $('priceJump').hidden = !nearbyProviders.length;
     for (const provider of nearbyProviders) {
       const card = node('article', undefined, 'provider');
