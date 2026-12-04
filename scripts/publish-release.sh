@@ -55,7 +55,16 @@ if [[ "$release" == '{}' ]]; then
     flags+=(--prerelease --latest=false)
   fi
   gh release create "$tag" --repo "$repo" "${flags[@]}"
-  release=$(find_release)
+  # GitHub can take a few seconds to include a new draft in its release listing.
+  for delay in 0 1 2 4 8; do
+    if (( delay )); then sleep "$delay"; fi
+    release=$(find_release)
+    if [[ "$release" != '{}' ]]; then break; fi
+  done
+  if [[ "$release" == '{}' ]]; then
+    echo 'The new release draft is not visible yet. Retry publication to resume it.' >&2
+    exit 1
+  fi
 fi
 
 release_id=$(jq -er '.id | numbers' <<< "$release")
