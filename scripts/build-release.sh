@@ -5,6 +5,11 @@ destination=${1:-release}
 mkdir -p "$destination"
 destination=$(cd "$destination" && pwd -P)
 
+# The release's version comes from its tag (RELEASE_VERSION, set by the pipeline); package.json
+# keeps the development version.
+if [[ -n ${RELEASE_VERSION:-} ]]; then
+  npm pkg set version="$RELEASE_VERSION"
+fi
 version=$(node -p 'require("./package.json").version')
 semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
 if [[ ! "$version" =~ $semver ]]; then
