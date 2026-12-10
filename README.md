@@ -1,22 +1,44 @@
-<div align="center">
-
 # Internet Deal Finder
 
-**Better internet. Better deal.**
+[![Pipeline](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/pipeline.yml/badge.svg?branch=main)](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/pipeline.yml)
+[![Release](https://img.shields.io/github/v/release/chrispivonka/internet-deal-finder?sort=semver&include_prereleases)](https://github.com/chrispivonka/internet-deal-finder/releases/latest)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Finternet-deal-finder.vercel.app&label=internet-deal-finder.vercel.app)](https://internet-deal-finder.vercel.app/)
+[![Last commit](https://img.shields.io/github/last-commit/chrispivonka/internet-deal-finder/main)](https://github.com/chrispivonka/internet-deal-finder/commits/main)
+[![Open PRs](https://img.shields.io/github/issues-pr/chrispivonka/internet-deal-finder)](https://github.com/chrispivonka/internet-deal-finder/pulls)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Find nearby internet providers, compare the real cost of their plans, and choose the best fit — without sales calls, sponsored rankings, or a required account.
+[![Node.js](https://img.shields.io/badge/node-26.x-339933?logo=nodedotjs&logoColor=white)](.nvmrc)
+[![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](package.json)
+[![Vercel](https://img.shields.io/badge/hosted%20on-Vercel-000000?logo=vercel)](https://vercel.com)
+[![Status: prototype](https://img.shields.io/badge/status-prototype-orange)](#roadmap)
+[![Dependabot](https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot)](.github/dependabot.yml)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-fe5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org)
 
-[![CI](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chrispivonka/internet-deal-finder/actions/workflows/ci.yml?query=branch%3Amain)
-[![Vercel demo](https://img.shields.io/badge/Vercel-Live%20demo-000?logo=vercel)](https://internet-deal-finder.vercel.app/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![Node.js](https://img.shields.io/badge/Node.js-26.x-339933)
-![Status](https://img.shields.io/badge/status-prototype-orange)
-
-[Quick start](#quick-start) · [Features](#features) · [How ranking works](#how-ranking-works) · [Roadmap](#roadmap)
-
-</div>
+**Better internet. Better deal.** Find nearby internet providers, compare the real cost of their
+plans, and choose the best fit, without sales calls, sponsored rankings or an account.
 
 > **Early prototype:** Coverage results are geographic estimates. Published prices appear automatically when available and need verification with the provider. Verizon 5G and T-Mobile 5G have experimental live source adapters; other providers use dated snapshots. Example plans are fictional.
+
+| Site | What it is | Access |
+| --- | --- | --- |
+| [internet-deal-finder.vercel.app](https://internet-deal-finder.vercel.app/) | The app and its API (`/api/coverage`, `/api/suggest`, `/api/prices`) | Everyone |
+
+## Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Scripts](#scripts)
+- [How ranking works](#how-ranking-works)
+- [Live public-price refresh (experimental)](#live-public-price-refresh-experimental)
+- [Testing](#testing)
+- [CI/CD and releases](#cicd-and-releases)
+- [Infrastructure](#infrastructure)
+- [Privacy and data sources](#privacy-and-data-sources)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Features
 
@@ -32,9 +54,54 @@ Find nearby internet providers, compare the real cost of their plans, and choose
 | Light and dark themes | Follows system preferences by default and remembers manual selections locally. |
 | Mobile-first UI | A single address field leads into progressively revealed comparison tools. |
 
-## Quick start
+## Architecture
 
-Requires Node.js 26 LTS. If you use nvm, run `nvm install && nvm use` in the repository. No dependencies, database, or API keys are needed for this prototype.
+```mermaid
+flowchart LR
+    A[Address input] --> B[Autocomplete API]
+    B --> C[Photon / OSM]
+    A --> D[Coverage API]
+    D --> E[FCC-derived provider estimates]
+    E --> F[Provider results]
+    G[Manual plan quotes] --> H[Cost and ranking engine]
+    H --> I[Comparison results]
+```
+
+- **No dependencies:** plain Node.js 26 on the server and plain JavaScript in the browser.
+- **API** (`api/`): address suggestions from Photon (OpenStreetMap), coverage from an FCC-derived
+  provider API, and live public prices for Verizon 5G and T-Mobile 5G. `lib/request-guard.js`
+  bounds concurrency and request budgets.
+- **Ranking** (`public/engine.js`) runs in the browser, so example comparisons never send an
+  address anywhere.
+
+## Repository layout
+
+```text
+api/                Server-side coverage, autocomplete and price adapters
+lib/                Request guard (concurrency and budgets)
+public/             Responsive UI, themes, ranking engine and price snapshots
+test/               Offline unit tests with mocked upstream responses
+scripts/
+  ci.sh             CI checks: syntax, a server smoke test, the release package
+  build-release.sh  Builds the release tarball (version from the release tag)
+  smoke-release.sh  Runs the built package
+server.mjs          Local HTTP server
+vercel.json         Vercel settings and security headers; Vercel's own Git deploys are off
+```
+
+## Getting started
+
+### Prerequisites
+
+| Tool | Version | Pinned in |
+| --- | --- | --- |
+| [Node.js](https://nodejs.org) | 26 | `.nvmrc`, `.node-version` and `engines` |
+
+No packages, database or API keys are needed.
+
+### Run it locally
+
+With nvm, run `nvm install && nvm use` in the repository first.
 
 ```bash
 git clone https://github.com/chrispivonka/internet-deal-finder.git
@@ -44,6 +111,14 @@ npm start
 ```
 
 Open **http://localhost:3000**. Select **Explore an example comparison** to try the ranking engine without sending an address to an external service.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Start the local server at <http://localhost:3000> |
+| `npm test` | The offline test suite (`node --test`) |
+| `npm run build:release` | Build the release tarball into `release/` |
 
 ## How ranking works
 
@@ -63,49 +138,43 @@ When a coverage result contains Verizon or T-Mobile fixed wireless, the browser 
 
 If retrieval or parsing fails, the UI shows the dated snapshot rather than marking it as live. No provider-specific account, address lookup, rate guarantee or shopping cart is accessed by this adapter. The public disclosures were inspected, but the deployed raw HTML parsers must still be verified; upstream markup may vary or block automated requests. Review provider access and redistribution terms before enabling broad production usage. Do not bypass access controls. This per-instance cache is not a distributed rate limiter. Coverage and autocomplete also have process-local concurrency and request budgets, returning HTTP 429 with Retry-After when saturated. These guards protect upstream services without recording client identifiers. For public production traffic, configure a distributed Vercel Firewall rate-limit rule on `/api/*` (review plan limits and billing first). Baseline security headers are configured for Node and Vercel; static Pages hosting has separate header limitations.
 
-## Architecture
+## Testing
 
-```mermaid
-flowchart LR
-    A[Address input] --> B[Autocomplete API]
-    B --> C[Photon / OSM]
-    A --> D[Coverage API]
-    D --> E[FCC-derived provider estimates]
-    E --> F[Provider results]
-    G[Manual plan quotes] --> H[Cost and ranking engine]
-    H --> I[Comparison results]
-```
+- **Unit tests:** `node --test` over `test/`, with every upstream service mocked: the ranking
+  engine, suggestions, prices, the broadband labels and the release publisher.
+- **`scripts/ci.sh`** syntax-checks every script, starts the server and requests the page and every
+  asset, and builds and smoke-tests the release package.
 
-```text
-api/                Server-side coverage and autocomplete adapters
-public/             Responsive UI, themes and ranking engine
-test/               Offline unit tests with mocked upstream responses
-server.mjs          Local HTTP server
-vercel.json         Vercel deployment configuration
-.github/            Continuous integration and action updates
-```
+## CI/CD and releases
 
-## Development and CI
+CI and deploys come from the shared
+[`chrispivonka/github-actions`](https://github.com/chrispivonka/github-actions) pipeline
+(`.github/workflows/pipeline.yml`), which detects the languages in the repo and runs the matching
+checks.
 
-Run `npm test` to execute the offline tests. CI runs on pull requests and pushes to `main`. It tests Node 24 and 26, checks the workflows, smoke-tests the server, and verifies the release package. GitHub requires the aggregate `CI passed` check. Dependabot groups weekly GitHub Actions updates and checks npm monthly. Run `gh actions-lock` after changing action dependencies.
+| Event | What happens |
+| --- | --- |
+| Pull request | PR title check, secret and vulnerability scans, workflow lint, `npm test`, then `scripts/ci.sh` |
+| Merge to `main` | CI, then a release; `feat`, `fix`, `perf`, `refactor`, `revert` or breaking changes also deploy to production on Vercel |
+| Manual run | Redeploy a release tag to production (rollback) |
 
-The [live Vercel demo](https://internet-deal-finder.vercel.app/) serves the frontend, address suggestions, and coverage lookup. The Vercel Git integration deploys the `main` branch on Node.js 26. The offline test suite mocks upstream services.
+- **There are no preview environments.** Merging to `main` is what goes live.
+- **Releases** get their version from Conventional Commits, not `package.json`. Each one attaches
+  the runnable Node app tarball, a `SHA256SUMS` file and build provenance. Download the archive and
+  run `node package/server.mjs` with Node 26; verify it with `shasum -a 256 -c SHA256SUMS` and
+  `gh attestation verify <archive> -R chrispivonka/internet-deal-finder`.
+- PR titles must follow [Conventional Commits](https://www.conventionalcommits.org); the title
+  decides whether a merge releases and deploys.
+- Dependabot opens weekly updates for npm and GitHub Actions. Updates, majors included, merge
+  themselves once the pipeline passes (`merge-when-green.yml`).
 
-## Releases
+## Infrastructure
 
-Bump the version with `npm version <version> --no-git-tag-version` in a PR. After it merges, update local `main` and push an annotated tag for that version:
-
-```bash
-git switch main
-git pull --ff-only
-tag="v$(node -p 'require("./package.json").version')"
-git tag -a "$tag" -m "Release $tag"
-git push origin "refs/tags/$tag"
-```
-
-The Release workflow tests the tagged commit, verifies that the tag matches the package version and comes from `main`, and publishes a GitHub Release with generated notes. Prerelease tags such as `v0.5.0-rc.1` produce prereleases. A manual run builds the package for inspection without publishing.
-
-Each release contains the runnable Node app tarball and `SHA256SUMS`. The npm manifest stays private. Download the Node archive and extract it to run `node package/server.mjs` with Node 26. Use `shasum -a 256 -c SHA256SUMS` to verify the downloads and `gh attestation verify <archive> -R chrispivonka/internet-deal-finder` to verify build provenance.
+The app runs on Vercel, deployed with the Vercel CLI as a prebuilt production deployment;
+`vercel.json` turns off Vercel's own Git deploys, so the pipeline is the only way in. The
+[live app](https://internet-deal-finder.vercel.app/) serves the frontend, address suggestions,
+coverage lookup and live prices. For public production traffic, add a Vercel Firewall rate-limit
+rule on `/api/*`.
 
 ## Privacy and data sources
 
@@ -130,6 +199,12 @@ The app does not persist searched addresses or require an account. Partial addre
 - [ ] Compare measured performance and verified address-specific alternatives
 - [x] Bound price adapter response size, timeouts, caching and concurrent fetches; admission control and baseline response headers
 - [ ] Add distributed production rate limiting, monitoring, accessibility audit and browser automation
+
+## Contributing
+
+This is a personal project, but issues and suggestions are welcome. Branch from `main`, keep pull
+request titles in Conventional Commit form, and make sure `npm test` and `scripts/ci.sh` pass. Use
+fictional test data; never commit personal addresses or credentials.
 
 ## License
 
